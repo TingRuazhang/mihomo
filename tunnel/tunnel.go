@@ -28,6 +28,7 @@ import (
 	icontext "github.com/metacubex/mihomo/context"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel/statistic"
+	"github.com/metacubex/mihomo/tunnel/velox"
 
 	"golang.org/x/exp/slices"
 )
@@ -570,45 +571,58 @@ func handleTCPConn(connCtx C.ConnContext) {
 
 	var peekBytes []byte
 	var peekLen int
+	var remoteConn C.Conn
 
 	ctx, cancel := context.WithTimeout(context.Background(), C.DefaultTCPTimeout)
 	defer cancel()
-	remoteConn, err := retry(ctx, func(ctx context.Context) (remoteConn C.Conn, err error) {
-		remoteConn, err = proxy.DialContext(ctx, dialMetadata)
-		if err != nil {
-			return
-		}
 
-		if N.NeedHandshake(remoteConn) {
-			defer func() {
-				if err != nil {
-					_ = remoteConn.Close()
-					for _, chain := range remoteConn.Chains() {
-						if chain == "REJECT" {
-							err = nil
-							return
-						}
-					}
-					remoteConn = nil
-				}
-			}()
-			peekMutex.Lock()
-			defer peekMutex.Unlock()
-			peekBytes, _ = conn.Peek(conn.Buffered())
-			_, err = remoteConn.Write(peekBytes)
+	// [MIHOMO-VELOX] 优先尝试内核原生首包并发赛马（多节点组 Top-3 竞速 / 手动单节点双路防丢包对冲）；
+	// 仅处理合法完整的幂等 TLS ClientHello，其余流量或异常情况无缝回退原生 retry 流程。
+	veloxHandled := false
+	if racedConn, consumed, handled, raceErr := velox.RaceTCPConn(ctx, proxy, dialMetadata, conn, &peekMutex); handled && raceErr == nil && racedConn != nil {
+		remoteConn = racedConn
+		peekLen = consumed
+		veloxHandled = true
+	}
+
+	if !veloxHandled {
+		remoteConn, err = retry(ctx, func(ctx context.Context) (remoteConn C.Conn, err error) {
+			remoteConn, err = proxy.DialContext(ctx, dialMetadata)
 			if err != nil {
 				return
 			}
-			if peekLen = len(peekBytes); peekLen > 0 {
-				_, _ = conn.Discard(peekLen)
+
+			if N.NeedHandshake(remoteConn) {
+				defer func() {
+					if err != nil {
+						_ = remoteConn.Close()
+						for _, chain := range remoteConn.Chains() {
+							if chain == "REJECT" {
+								err = nil
+								return
+							}
+						}
+						remoteConn = nil
+					}
+				}()
+				peekMutex.Lock()
+				defer peekMutex.Unlock()
+				peekBytes, _ = conn.Peek(conn.Buffered())
+				_, err = remoteConn.Write(peekBytes)
+				if err != nil {
+					return
+				}
+				if peekLen = len(peekBytes); peekLen > 0 {
+					_, _ = conn.Discard(peekLen)
+				}
 			}
+			return
+		}, func(err error) {
+			logMetadataErr(metadata, rule, proxy, err)
+		})
+		if err != nil {
+			return
 		}
-		return
-	}, func(err error) {
-		logMetadataErr(metadata, rule, proxy, err)
-	})
-	if err != nil {
-		return
 	}
 	logMetadata(metadata, rule, remoteConn)
 

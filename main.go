@@ -27,6 +27,8 @@ import (
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/rules/provider"
+	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/velox"
 
 	"go.uber.org/automaxprocs/maxprocs"
 )
@@ -216,6 +218,10 @@ func main() {
 	if err := hub.Parse(configBytes, options...); err != nil {
 		log.Fatalln("Parse config error: %s", err.Error())
 	}
+
+	// [MIHOMO-VELOX] 随内核同生共死启动内嵌零握手 H2 热池与实时加速遥测网关（默认 127.0.0.1:17908）
+	velox.StartEmbeddedGateway(tunnel.Tunnel.HandleTCPConn)
+	defer velox.StopEmbeddedGateway()
 
 	if updater.GeoAutoUpdate() {
 		updater.RegisterGeoUpdater()

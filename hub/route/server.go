@@ -21,6 +21,7 @@ import (
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/ntp"
 	"github.com/metacubex/mihomo/tunnel/statistic"
+	"github.com/metacubex/mihomo/tunnel/velox"
 
 	"github.com/metacubex/chi"
 	"github.com/metacubex/chi/cors"
@@ -125,6 +126,7 @@ func router(isDebug bool, secret string, dohServer string, cors Cors) *chi.Mux {
 		r.Get("/traffic", traffic)
 		r.Get("/memory", memory)
 		r.Get("/version", version)
+		r.Get("/velox", veloxStats)
 		r.Mount("/configs", configRouter())
 		r.Mount("/proxies", proxyRouter())
 		r.Mount("/group", groupRouter())
@@ -571,4 +573,9 @@ func getLogs(w http.ResponseWriter, r *http.Request) {
 
 func version(w http.ResponseWriter, r *http.Request) {
 	render.JSON(w, r, render.M{"meta": C.Meta, "version": C.Version})
+}
+
+// veloxStats 通过 Mihomo 原生控制接口（GET /velox）返回内核加速赛马与内嵌 H2 网关的实时遥测数据。
+func veloxStats(w http.ResponseWriter, r *http.Request) {
+	render.JSON(w, r, velox.Stats())
 }

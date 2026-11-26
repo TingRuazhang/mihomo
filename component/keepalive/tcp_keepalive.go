@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	keepAliveIdle     = atomic.NewInt64(0)
-	keepAliveInterval = atomic.NewInt64(0)
+	// [MIHOMO-VELOX] 默认启用 180s 空闲触发 + 15s 探测间隔，防止家用光猫与运营商 NAT 过早回收代理长连接
+	keepAliveIdle     = atomic.NewInt64(int64(180 * time.Second))
+	keepAliveInterval = atomic.NewInt64(int64(15 * time.Second))
 	disableKeepAlive  = atomic.NewBool(false)
 )
 

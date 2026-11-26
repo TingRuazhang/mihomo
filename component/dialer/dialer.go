@@ -22,11 +22,13 @@ const (
 	DefaultTCPTimeout = 5 * time.Second
 	DefaultUDPTimeout = DefaultTCPTimeout
 
-	dualStackFallbackTimeout = 300 * time.Millisecond
+	// [MIHOMO-VELOX] 将 IPv4/IPv6 双栈回退等待从 300ms 压低到 100ms，减少坏栈黑洞等待
+	dualStackFallbackTimeout = 100 * time.Millisecond
 )
 
 var (
-	tcpConcurrent = atomic.NewBool(false)
+	// [MIHOMO-VELOX] 默认开启多线程并发抢连，多个解析 IP 同时发起建连谁快用谁
+	tcpConcurrent = atomic.NewBool(true)
 )
 
 func SetTcpConcurrent(concurrent bool) {
@@ -188,7 +190,17 @@ func dialContext(ctx context.Context, network string, destination netip.Addr, po
 		}
 	}
 
-	return dialer.DialContext(ctx, network, address)
+	conn, err := dialer.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	// [MIHOMO-VELOX] 对所有出站物理 TCP 套接字统一施加低延迟与高 BDP 调优：禁用 Nagle 算法并扩容 4MiB 缓冲
+	if tcpConn, ok := conn.(*net.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+		_ = tcpConn.SetReadBuffer(4 << 20)
+		_ = tcpConn.SetWriteBuffer(4 << 20)
+	}
+	return conn, nil
 }
 
 func ICMPControl(destination netip.Addr) func(network, address string, conn syscall.RawConn) error {

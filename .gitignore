@@ -26,3 +26,5 @@ test/config/cache*
 /output
 .vscode/
 .fleet/
+verge-mihomo.exe
+
