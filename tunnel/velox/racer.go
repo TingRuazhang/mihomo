@@ -395,7 +395,9 @@ func (e *engine) executeRace(
 			t0 := time.Now()
 			c, err := cand.DialContext(raceCtx, metaCopy)
 			if err != nil {
-				e.recordNodeMetric(hostKey, cand.Name(), 0, false)
+				if raceCtx.Err() == nil {
+					e.recordNodeMetric(hostKey, cand.Name(), 0, false)
+				}
 				resCh <- laneOutcome{laneIdx: idx, nodeName: cand.Name(), err: err}
 				return
 			}
@@ -413,7 +415,9 @@ func (e *engine) executeRace(
 			if _, err := c.Write(clientHello); err != nil {
 				stopCancelWatch()
 				_ = c.Close()
-				e.recordNodeMetric(hostKey, cand.Name(), 0, false)
+				if raceCtx.Err() == nil {
+					e.recordNodeMetric(hostKey, cand.Name(), 0, false)
+				}
 				resCh <- laneOutcome{laneIdx: idx, nodeName: cand.Name(), err: err}
 				return
 			}
@@ -431,7 +435,10 @@ func (e *engine) executeRace(
 				if err == nil {
 					err = errors.New("velox: empty server hello")
 				}
-				e.recordNodeMetric(hostKey, cand.Name(), 0, false)
+				// 仅在非“被其他胜出赛道主动取消”的情况下才记作节点真故障，避免污染 UCB1 与同节点对冲延迟统计
+				if raceCtx.Err() == nil {
+					e.recordNodeMetric(hostKey, cand.Name(), 0, false)
+				}
 				resCh <- laneOutcome{laneIdx: idx, nodeName: cand.Name(), err: err}
 				return
 			}

@@ -192,12 +192,16 @@ func dialViaInternalTunnel(dialFn TunnelDialerFunc, targetAddr string) (net.Conn
 }
 
 func (g *embeddedGateway) prewarmLoop() {
+	// 重点覆盖主流 AI 服务（Gemini / OpenAI / Claude）与高频开发站点，持续保持 TLS 1.3 + HTTP/2 热连接
 	hotList := []string{
-		"https://www.google.com/generate_204",
-		"https://github.com/robots.txt",
+		"https://generativelanguage.googleapis.com/",
+		"https://gemini.google.com/",
 		"https://api.openai.com/",
+		"https://chatgpt.com/",
+		"https://api.anthropic.com/",
 		"https://claude.ai/",
-		"https://ipinfo.io/",
+		"https://github.com/robots.txt",
+		"https://www.google.com/generate_204",
 	}
 	warm := func() {
 		var wg sync.WaitGroup

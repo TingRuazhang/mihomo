@@ -180,6 +180,17 @@ func TestSingleNodeHedgeSavesSlowPrimary(t *testing.T) {
 	if elapsed > 200*time.Millisecond {
 		t.Fatalf("对冲未及时救场，总耗时=%v（主路卡顿 1500ms）", elapsed)
 	}
+
+	// 等被取消的主路退出后，校验统计的 emaMs 未被主动取消误记成 1500ms 故障惩罚
+	time.Sleep(30 * time.Millisecond)
+	eng.mu.RLock()
+	st := eng.domain["claude.ai"]["TW-Single"]
+	ema := st.emaMs
+	fails := st.failures
+	eng.mu.RUnlock()
+	if fails != 0 || ema > 200 {
+		t.Fatalf("主动取消慢赛道不应污染节点统计: fails=%d ema=%.1fms", fails, ema)
+	}
 }
 
 // TestRaceTCPConnRejectsNonTLSAndIncompleteRecord 验证非 TLS 流量与残缺半包 ClientHello 均安全回退原生路径且不丢字节。
